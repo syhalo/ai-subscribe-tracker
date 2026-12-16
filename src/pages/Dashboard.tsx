@@ -69,7 +69,8 @@ export function Dashboard({ data, goTo }: Props) {
             <>
               <div className="tile-value">{next.daysLeft === 0 ? "오늘" : `D-${next.daysLeft}`}</div>
               <div className="tile-sub">
-                {next.sub.name} · {next.date} · {formatMoney(next.sub.price, next.sub.currency)}
+                {next.sub.name} · {next.date} · {formatMoney(next.price, next.sub.currency)}
+                {next.changed && " (변경 예정)"}
               </div>
             </>
           ) : (
@@ -80,7 +81,7 @@ export function Dashboard({ data, goTo }: Props) {
           <div className="tile-label">30일 내 결제</div>
           <div className="tile-value">
             {formatMoney(
-              in30.reduce((a, u) => a + convert(u.sub.price, u.sub.currency, settings), 0),
+              in30.reduce((a, u) => a + convert(u.price, u.sub.currency, settings), 0),
               base,
             )}
           </div>
@@ -117,10 +118,20 @@ export function Dashboard({ data, goTo }: Props) {
                 <li key={u.sub.id} className={u.daysLeft <= u.sub.remindDaysBefore ? "soon" : ""}>
                   <span className="dday">{u.daysLeft === 0 ? "오늘" : `D-${u.daysLeft}`}</span>
                   <span className="up-name">
-                    {u.sub.name} <small>{u.sub.plan}</small>
+                    {u.sub.name}{" "}
+                    {u.changed ? (
+                      <small className="changed" title={`지금 ${u.sub.plan}, 이 결제부터 ${u.plan}`}>
+                        {u.sub.plan} → {u.plan}
+                      </small>
+                    ) : (
+                      <small>{u.plan}</small>
+                    )}
                   </span>
                   <span className="up-date">{u.date}</span>
-                  <span className="up-price">{formatMoney(u.sub.price, u.sub.currency)}</span>
+                  <span className="up-price">
+                    {u.changed && <s className="muted">{formatMoney(u.sub.price, u.sub.currency)}</s>}{" "}
+                    {formatMoney(u.price, u.sub.currency)}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -151,6 +162,17 @@ export function Dashboard({ data, goTo }: Props) {
                   </dd>
                   <dt>다음 결제</dt>
                   <dd>{up ? `${up.date} (D-${up.daysLeft})` : "-"}</dd>
+                  {s.pendingAction && (
+                    <>
+                      <dt>예약</dt>
+                      <dd className="changed">
+                        {s.pendingEffectiveDate}부터{" "}
+                        {s.pendingAction === "cancel"
+                          ? "해지"
+                          : `${s.pendingPlan} ${formatMoney(s.pendingPrice ?? 0, s.currency)}`}
+                      </dd>
+                    </>
+                  )}
                   {s.usageProvider && (
                     <>
                       <dt>이번 달 사용</dt>

@@ -9,6 +9,8 @@ const ACTION_LABEL: Record<ChangeAction, string> = {
   downgrade: "다운그레이드",
   cancel: "취소",
   resubscribe: "재구독",
+  schedule: "예약 변경",
+  unschedule: "예약 취소",
   delete: "삭제",
 };
 

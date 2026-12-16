@@ -29,6 +29,10 @@ function toSub(r: Row): Subscription {
     usageProvider: (r.usage_provider as UsageProvider | null) ?? null,
     remindDaysBefore: Number(r.remind_days_before ?? 3),
     notes: String(r.notes ?? ""),
+    pendingAction: (r.pending_action as Subscription["pendingAction"]) ?? null,
+    pendingPlan: (r.pending_plan as string | null) ?? null,
+    pendingPrice: r.pending_price == null ? null : Number(r.pending_price),
+    pendingEffectiveDate: (r.pending_effective_date as string | null) ?? null,
     createdAt: String(r.created_at),
     updatedAt: String(r.updated_at),
   };
@@ -54,8 +58,9 @@ export async function createSubscription(input: SubscriptionInput): Promise<numb
   const r = await db.execute(
     `INSERT INTO subscriptions
       (service_id, name, plan, price, currency, billing_cycle, next_billing_date, status,
-       billing_url, usage_provider, remind_days_before, notes, created_at, updated_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+       billing_url, usage_provider, remind_days_before, notes, created_at, updated_at,
+       pending_action, pending_plan, pending_price, pending_effective_date)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
     [
       input.serviceId,
       input.name,
@@ -71,6 +76,10 @@ export async function createSubscription(input: SubscriptionInput): Promise<numb
       input.notes,
       t,
       t,
+      input.pendingAction,
+      input.pendingPlan,
+      input.pendingPrice,
+      input.pendingEffectiveDate,
     ],
   );
   const id = Number(r.lastInsertId);
@@ -99,7 +108,8 @@ export async function updateSubscription(
     `UPDATE subscriptions SET
        service_id=$1, name=$2, plan=$3, price=$4, currency=$5, billing_cycle=$6,
        next_billing_date=$7, status=$8, billing_url=$9, usage_provider=$10,
-       remind_days_before=$11, notes=$12, updated_at=$13
+       remind_days_before=$11, notes=$12, updated_at=$13,
+       pending_action=$15, pending_plan=$16, pending_price=$17, pending_effective_date=$18
      WHERE id=$14`,
     [
       input.serviceId,
@@ -116,15 +126,20 @@ export async function updateSubscription(
       input.notes,
       now(),
       id,
+      input.pendingAction,
+      input.pendingPlan,
+      input.pendingPrice,
+      input.pendingEffectiveDate,
     ],
   );
+  const scheduled = history?.action === "schedule";
   await addHistory({
     subscriptionId: id,
     action: history?.action ?? "edit",
     fromPlan: before.plan,
-    toPlan: input.plan,
+    toPlan: scheduled ? (input.pendingAction === "cancel" ? "해지" : input.pendingPlan) : input.plan,
     fromPrice: before.price,
-    toPrice: input.price,
+    toPrice: scheduled ? input.pendingPrice : input.price,
     currency: input.currency,
     note: history?.note ?? "",
   });
@@ -182,6 +197,59 @@ export async function listHistory(limit = 200): Promise<ChangeRecord[]> {
   }));
 }
 
+/**
+ * Apply scheduled changes whose effective date has arrived. Called on app
+ * start; returns how many subscriptions changed.
+ */
+export async function applyDuePendingChanges(today: string): Promise<number> {
+  const subs = await listSubscriptions();
+  let n = 0;
+  for (const s of subs) {
+    if (!s.pendingAction || !s.pendingEffectiveDate || s.pendingEffectiveDate > today) continue;
+    const next = clearPending({ ...s });
+    let action: ChangeAction;
+    if (s.pendingAction === "cancel") {
+      next.status = "canceled";
+      action = "cancel";
+    } else {
+      next.plan = s.pendingPlan ?? s.plan;
+      next.price = s.pendingPrice ?? s.price;
+      action = next.price < s.price ? "downgrade" : "upgrade";
+    }
+    await updateSubscription(s.id, next, { action, note: `예약 변경 적용 (${s.pendingEffectiveDate})` });
+    n++;
+  }
+  return n;
+}
+
+export function clearPending<T extends SubscriptionInput>(s: T): T {
+  return { ...s, pendingAction: null, pendingPlan: null, pendingPrice: null, pendingEffectiveDate: null };
+}
+
+// ---- mail imports ----
+
+export async function handledMailIds(): Promise<Set<string>> {
+  const db = await getDb();
+  const rows = await db.select<{ mail_id: string }>("SELECT mail_id FROM mail_imports");
+  return new Set(rows.map((r) => r.mail_id));
+}
+
+export async function markMailHandled(
+  mailId: string,
+  subject: string,
+  receivedAt: string,
+  status: "applied" | "dismissed",
+  detection: unknown,
+): Promise<void> {
+  const db = await getDb();
+  await db.execute(
+    `INSERT INTO mail_imports (mail_id, subject, received_at, status, detection, handled_at)
+     VALUES ($1,$2,$3,$4,$5,$6)
+     ON CONFLICT(mail_id) DO UPDATE SET status = excluded.status, handled_at = excluded.handled_at`,
+    [mailId, subject, receivedAt, status, JSON.stringify(detection), now()],
+  );
+}
+
 // ---- usage ----
 
 export async function saveUsage(days: UsageDay[]): Promise<void> {
@@ -234,6 +302,10 @@ export async function loadSettings(): Promise<Settings> {
     if (key === "baseCurrency" && (value === "KRW" || value === "USD")) s.baseCurrency = value;
     if (key === "usdToKrw" && Number(value) > 0) s.usdToKrw = Number(value);
     if (key === "notificationsEnabled") s.notificationsEnabled = value === "1";
+    if (key === "mailHost" && value) s.mailHost = value;
+    if (key === "mailUser") s.mailUser = value;
+    if (key === "mailAutoApply") s.mailAutoApply = value === "1";
+    if (key === "mailLastChecked") s.mailLastChecked = value;
   }
   return s;
 }
@@ -244,6 +316,10 @@ export async function saveSettings(s: Settings): Promise<void> {
     ["baseCurrency", s.baseCurrency],
     ["usdToKrw", String(s.usdToKrw)],
     ["notificationsEnabled", s.notificationsEnabled ? "1" : "0"],
+    ["mailHost", s.mailHost],
+    ["mailUser", s.mailUser],
+    ["mailAutoApply", s.mailAutoApply ? "1" : "0"],
+    ["mailLastChecked", s.mailLastChecked],
   ];
   for (const [k, v] of entries) {
     await db.execute(
@@ -257,14 +333,15 @@ export async function saveSettings(s: Settings): Promise<void> {
 
 export async function exportAll(): Promise<string> {
   const db = await getDb();
-  const [subscriptions, history, usage, settings] = await Promise.all([
+  const [subscriptions, history, usage, settings, mailImports] = await Promise.all([
     db.select("SELECT * FROM subscriptions"),
     db.select("SELECT * FROM change_history"),
     db.select("SELECT * FROM usage_daily"),
     db.select("SELECT * FROM settings"),
+    db.select("SELECT mail_id, subject, received_at, status, handled_at FROM mail_imports"),
   ]);
   return JSON.stringify(
-    { app: "ai-subscribe-tracker", version: 1, exportedAt: now(), subscriptions, history, usage, settings },
+    { app: "ai-subscribe-tracker", version: 2, exportedAt: now(), subscriptions, history, usage, settings, mailImports },
     null,
     2,
   );

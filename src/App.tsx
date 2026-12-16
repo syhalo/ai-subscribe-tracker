@@ -8,11 +8,16 @@ import { Dashboard } from "./pages/Dashboard";
 import { Subscriptions } from "./pages/Subscriptions";
 import { History } from "./pages/History";
 import { SettingsPage } from "./pages/Settings";
+import { MailImport } from "./pages/MailImport";
+import { syncMail } from "./lib/mailSync";
+import { notify } from "./lib/platform";
+import { loadSettings } from "./lib/repo";
 
-type Tab = "dashboard" | "subscriptions" | "history" | "settings";
+type Tab = "dashboard" | "subscriptions" | "mail" | "history" | "settings";
 const TABS: { id: Tab; label: string }[] = [
   { id: "dashboard", label: "현황판" },
   { id: "subscriptions", label: "구독 관리" },
+  { id: "mail", label: "메일에서 가져오기" },
   { id: "history", label: "변경 이력" },
   { id: "settings", label: "설정" },
 ];
@@ -51,6 +56,35 @@ export default function App() {
     })();
   }, [reload]);
 
+  // Mail: check on launch and every 6 hours when an account is connected.
+  const mailUser = data.settings.mailUser;
+  useEffect(() => {
+    if (!IS_DESKTOP || !mailUser) return;
+    let stopped = false;
+    const check = async () => {
+      if (!(await hasSecret("mail_app_password"))) return;
+      try {
+        const s = await loadSettings();
+        const days = s.mailLastChecked
+          ? Math.ceil((Date.now() - new Date(s.mailLastChecked).getTime()) / 86_400_000) + 2
+          : 365;
+        const { applied, pending } = await syncMail(Math.min(days, 730));
+        if (stopped) return;
+        if (applied.length) await notify("구독 정보 자동 반영", applied.join("\n"));
+        if (pending.length) await notify("확인할 구독 메일", `${pending.length}건을 '메일에서 가져오기'에서 확인하세요.`);
+        if (applied.length || pending.length) await reload();
+      } catch (e) {
+        console.warn("mail sync failed", e);
+      }
+    };
+    void check();
+    const t = setInterval(check, 6 * HOUR);
+    return () => {
+      stopped = true;
+      clearInterval(t);
+    };
+  }, [mailUser, reload]);
+
   return (
     <div className="app">
       <header className="topbar">
@@ -72,6 +106,7 @@ export default function App() {
           <>
             {tab === "dashboard" && <Dashboard data={data} goTo={setTab} />}
             {tab === "subscriptions" && <Subscriptions data={data} />}
+            {tab === "mail" && <MailImport data={data} />}
             {tab === "history" && <History data={data} />}
             {tab === "settings" && <SettingsPage data={data} />}
           </>

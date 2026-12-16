@@ -34,9 +34,9 @@ export async function notify(title: string, body: string): Promise<void> {
   }
 }
 
-export type SecretName = "openai_admin_key" | "anthropic_admin_key";
+export type SecretName = "openai_admin_key" | "anthropic_admin_key" | "mail_app_password";
 
-export const SECRET_FOR: Record<UsageProvider, SecretName> = {
+export const SECRET_FOR: Record<UsageProvider, "openai_admin_key" | "anthropic_admin_key"> = {
   openai: "openai_admin_key",
   anthropic: "anthropic_admin_key",
 };

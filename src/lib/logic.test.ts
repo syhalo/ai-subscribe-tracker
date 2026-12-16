@@ -19,6 +19,10 @@ const sub = (over: Partial<Subscription>): Subscription => ({
   usageProvider: null,
   remindDaysBefore: 3,
   notes: "",
+  pendingAction: null,
+  pendingPlan: null,
+  pendingPrice: null,
+  pendingEffectiveDate: null,
   createdAt: "",
   updatedAt: "",
   ...over,
@@ -90,5 +94,30 @@ describe("usage", () => {
       "2026-12",
     );
     expect(t).toEqual({ openai: 3.5, anthropic: 4 });
+  });
+});
+
+describe("scheduled changes", () => {
+  it("charges the new price from the effective date", () => {
+    const s = sub({
+      id: 9,
+      plan: "Max 5x",
+      price: 100,
+      nextBillingDate: "2026-12-20",
+      pendingAction: "change",
+      pendingPlan: "Pro",
+      pendingPrice: 20,
+      pendingEffectiveDate: "2026-12-20",
+    });
+    const [u] = upcomingBillings([s], "2026-12-16");
+    expect(u).toMatchObject({ plan: "Pro", price: 20, changed: true, date: "2026-12-20" });
+  });
+  it("keeps today's price before the effective date", () => {
+    const s = sub({ price: 100, nextBillingDate: "2026-12-20", pendingAction: "change", pendingPlan: "Pro", pendingPrice: 20, pendingEffectiveDate: "2027-01-20" });
+    expect(upcomingBillings([s], "2026-12-16")[0]).toMatchObject({ price: 100, changed: false });
+  });
+  it("drops a billing that a scheduled cancellation removes", () => {
+    const s = sub({ nextBillingDate: "2026-12-20", pendingAction: "cancel", pendingEffectiveDate: "2026-12-20" });
+    expect(upcomingBillings([s], "2026-12-16")).toEqual([]);
   });
 });

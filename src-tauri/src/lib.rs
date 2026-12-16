@@ -7,11 +7,13 @@
 //! - `fetch_api_costs` reads a key from the keychain and calls the provider's
 //!   cost API, returning daily USD totals to the UI.
 
+mod mail;
+
 use serde::{Deserialize, Serialize};
 use tauri_plugin_sql::{Migration, MigrationKind};
 
 const KEYRING_SERVICE: &str = "ai-subscribe-tracker";
-const ALLOWED_SECRETS: &[&str] = &["openai_admin_key", "anthropic_admin_key"];
+const ALLOWED_SECRETS: &[&str] = &["openai_admin_key", "anthropic_admin_key", "mail_app_password"];
 
 fn check_name(name: &str) -> Result<(), String> {
     if ALLOWED_SECRETS.contains(&name) {
@@ -227,13 +229,30 @@ async fn fetch_api_costs(provider: String, range: CostRange) -> Result<Vec<Daily
     }
 }
 
+#[tauri::command]
+async fn mail_fetch(query: mail::MailQuery) -> Result<Vec<mail::MailItem>, String> {
+    let password = read_secret("mail_app_password")?
+        .ok_or_else(|| "메일 앱 비밀번호가 설정되지 않았습니다 (설정 > 메일 연결)".to_string())?;
+    tauri::async_runtime::spawn_blocking(move || mail::fetch(query, password))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 fn migrations() -> Vec<Migration> {
-    vec![Migration {
-        version: 1,
-        description: "initial schema",
-        sql: include_str!("../../src/lib/schema.sql"),
-        kind: MigrationKind::Up,
-    }]
+    vec![
+        Migration {
+            version: 1,
+            description: "initial schema",
+            sql: include_str!("../../src/lib/schema.sql"),
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 2,
+            description: "scheduled plan changes and mail imports",
+            sql: include_str!("../../src/lib/migrations/002_scheduled_and_mail.sql"),
+            kind: MigrationKind::Up,
+        },
+    ]
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -250,7 +269,8 @@ pub fn run() {
             secret_set,
             secret_has,
             secret_delete,
-            fetch_api_costs
+            fetch_api_costs,
+            mail_fetch
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

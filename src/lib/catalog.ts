@@ -26,7 +26,17 @@ export interface CatalogService {
   plans: CatalogPlan[];
   /** Set when the service exposes a cost API this app can read. */
   usageProvider?: UsageProvider;
+  /** How to recognize this service's billing e-mails (see mailParser.ts). */
+  mail?: {
+    /** Substrings of the From address that belong to this service. */
+    senders: string[];
+    /** Words that identify the service in mail sent by a shared biller (Stripe, App Store, Google Play). */
+    keywords: string[];
+  };
 }
+
+/** Billers that send receipts on behalf of many services. */
+export const SHARED_BILLER_SENDERS = ["stripe.com", "email.apple.com", "googleplay-noreply@google.com"];
 
 const usd = (name: string, price: number, cycle: BillingCycle = "monthly"): CatalogPlan => ({
   name,
@@ -43,6 +53,7 @@ export const CATALOG: CatalogService[] = [
     manageUrl: "https://chatgpt.com/#settings/Account",
     pricingUrl: "https://chatgpt.com/pricing",
     plans: [usd("Plus", 20), usd("Pro", 200), usd("Business", 30)],
+    mail: { senders: ["openai.com"], keywords: ["ChatGPT"] },
   },
   {
     id: "claude",
@@ -51,6 +62,7 @@ export const CATALOG: CatalogService[] = [
     manageUrl: "https://claude.ai/settings/billing",
     pricingUrl: "https://claude.com/pricing",
     plans: [usd("Pro", 20), usd("Pro (yearly)", 200, "yearly"), usd("Max 5x", 100), usd("Max 20x", 200)],
+    mail: { senders: ["anthropic.com", "claude.com"], keywords: ["Claude Pro", "Claude Max", "Claude"] },
   },
   {
     id: "cursor",
@@ -59,6 +71,7 @@ export const CATALOG: CatalogService[] = [
     manageUrl: "https://cursor.com/dashboard?tab=billing",
     pricingUrl: "https://cursor.com/pricing",
     plans: [usd("Pro", 20), usd("Pro+", 60), usd("Ultra", 200)],
+    mail: { senders: ["cursor.com", "cursor.sh"], keywords: ["Cursor"] },
   },
   {
     id: "github-copilot",
@@ -67,6 +80,7 @@ export const CATALOG: CatalogService[] = [
     manageUrl: "https://github.com/settings/copilot",
     pricingUrl: "https://github.com/features/copilot/plans",
     plans: [usd("Pro", 10), usd("Pro (yearly)", 100, "yearly"), usd("Pro+", 39)],
+    mail: { senders: ["github.com"], keywords: ["Copilot"] },
   },
   {
     id: "midjourney",
@@ -75,6 +89,7 @@ export const CATALOG: CatalogService[] = [
     manageUrl: "https://www.midjourney.com/account",
     pricingUrl: "https://docs.midjourney.com/hc/en-us/articles/27870484040333-Comparing-Midjourney-Plans",
     plans: [usd("Basic", 10), usd("Standard", 30), usd("Pro", 60), usd("Mega", 120)],
+    mail: { senders: ["midjourney.com"], keywords: ["Midjourney"] },
   },
   {
     id: "gemini",
@@ -83,6 +98,7 @@ export const CATALOG: CatalogService[] = [
     manageUrl: "https://one.google.com/settings",
     pricingUrl: "https://one.google.com/about/plans",
     plans: [usd("Google AI Pro", 19.99), usd("Google AI Ultra", 249.99)],
+    mail: { senders: ["googleone-noreply@google.com", "payments-noreply@google.com"], keywords: ["Google AI Pro", "Google AI Ultra", "Gemini"] },
   },
   {
     id: "perplexity",
@@ -91,6 +107,7 @@ export const CATALOG: CatalogService[] = [
     manageUrl: "https://www.perplexity.ai/settings/account",
     pricingUrl: "https://www.perplexity.ai/pro",
     plans: [usd("Pro", 20), usd("Max", 200)],
+    mail: { senders: ["perplexity.ai"], keywords: ["Perplexity"] },
   },
   {
     id: "openai-api",
@@ -98,6 +115,7 @@ export const CATALOG: CatalogService[] = [
     vendor: "OpenAI",
     manageUrl: "https://platform.openai.com/settings/organization/billing/overview",
     plans: [usd("Pay as you go", 0, "usage")],
+    mail: { senders: ["openai.com"], keywords: ["API usage", "OpenAI API", "API credit"] },
     usageProvider: "openai",
   },
   {
@@ -106,6 +124,7 @@ export const CATALOG: CatalogService[] = [
     vendor: "Anthropic",
     manageUrl: "https://platform.claude.com/settings/billing",
     plans: [usd("Pay as you go", 0, "usage")],
+    mail: { senders: ["anthropic.com"], keywords: ["Claude API", "API credit", "Console"] },
     usageProvider: "anthropic",
   },
 ];
