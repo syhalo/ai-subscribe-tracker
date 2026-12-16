@@ -145,3 +145,13 @@ input, select, textarea {
   .tiles { grid-template-columns: repeat(2, 1fr); }
   .grid-2 { grid-template-columns: 1fr; }
 }
+
+.changed { color: var(--warn); }
+.upcoming small.changed { color: var(--warn); }
+.pending-box { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border: 1px solid var(--warn); border-radius: 10px; margin-bottom: 12px; }
+.segmented.small button { padding: 5px 8px; font-size: 13px; }
+.candidates { list-style: none; padding: 0; margin: 0; }
+.candidates li { display: grid; grid-template-columns: 24px 1fr auto; gap: 10px; align-items: start; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.candidates li:last-child { border-bottom: none; }
+.candidates .meta { color: var(--text-2); font-size: 12px; }
+.kind { font-size: 12px; padding: 1px 6px; border-radius: 6px; background: var(--track); margin-right: 6px; }

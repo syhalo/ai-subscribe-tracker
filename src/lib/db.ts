@@ -6,6 +6,13 @@
 
 import { isTauri } from "@tauri-apps/api/core";
 import schema from "./schema.sql?raw";
+import m002 from "./migrations/002_scheduled_and_mail.sql?raw";
+
+// Browser path mirrors the Tauri migrations in src-tauri/src/lib.rs.
+const BROWSER_MIGRATIONS: [number, string][] = [
+  [1, schema],
+  [2, m002],
+];
 
 export type Row = Record<string, unknown>;
 
@@ -46,7 +53,12 @@ async function openBrowser(): Promise<Db> {
   const db = saved
     ? new SQL.Database(Uint8Array.from(atob(saved), (c) => c.charCodeAt(0)))
     : new SQL.Database();
-  db.exec(schema);
+  const current = Number(db.exec("PRAGMA user_version")[0]?.values[0]?.[0] ?? 0);
+  if (current === 0) db.exec(schema); // v1 is idempotent; older previews never set user_version
+  for (const [version, sql] of BROWSER_MIGRATIONS) {
+    if (version > Math.max(current, 1)) db.exec(sql);
+  }
+  db.exec(`PRAGMA user_version = ${BROWSER_MIGRATIONS[BROWSER_MIGRATIONS.length - 1][0]}`);
 
   const persist = () => {
     const bytes = db.export();
@@ -56,6 +68,7 @@ async function openBrowser(): Promise<Db> {
     }
     localStorage.setItem(LS_KEY, btoa(bin));
   };
+  persist(); // keep migrated schema
   const bind = (params: unknown[]) =>
     Object.fromEntries(params.map((v, i) => [`$${i + 1}`, v ?? null])) as Record<string, never>;
 

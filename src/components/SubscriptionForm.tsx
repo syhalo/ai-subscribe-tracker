@@ -29,6 +29,10 @@ function blank(): SubscriptionInput {
     usageProvider: null,
     remindDaysBefore: 3,
     notes: "",
+    pendingAction: null,
+    pendingPlan: null,
+    pendingPrice: null,
+    pendingEffectiveDate: null,
   };
 }
 

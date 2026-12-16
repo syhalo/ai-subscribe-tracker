@@ -14,7 +14,8 @@ export async function runReminders(subs: Subscription[], settings: Settings): Pr
     const when = u.daysLeft === 0 ? "오늘" : `${u.daysLeft}일 후 (${u.date})`;
     await notify(
       `${u.sub.name} 결제 예정`,
-      `${when} ${u.sub.plan} ${formatMoney(u.sub.price, u.sub.currency)} 결제됩니다.`,
+      `${when} ${u.plan} ${formatMoney(u.price, u.sub.currency)} 결제됩니다.` +
+        (u.changed ? ` (예약 변경 적용: 기존 ${u.sub.plan})` : ""),
     );
     await markReminded(u.sub.id, u.date);
     sent++;

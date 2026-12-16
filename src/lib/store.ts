@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { listHistory, listSubscriptions, listUsage, loadSettings } from "./repo";
+import { applyDuePendingChanges, listHistory, listSubscriptions, listUsage, loadSettings } from "./repo";
 import { startOfMonth, addMonths, todayISO } from "./dates";
 import { DEFAULT_SETTINGS, type ChangeRecord, type Settings, type Subscription, type UsageDay } from "./types";
 
@@ -25,6 +25,7 @@ export function useAppData(): AppData {
 
   const reload = useCallback(async () => {
     try {
+      await applyDuePendingChanges(todayISO());
       const since = addMonths(startOfMonth(todayISO()), -1);
       const [subs, history, usage, settings] = await Promise.all([
         listSubscriptions(),
